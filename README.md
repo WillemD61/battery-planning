@@ -1,4 +1,8 @@
+# Update for 2027
 
+1) It already had the option to run without netting (saldering in NL), just eave out the -n command line argument when starting the program.
+2) The calculation of the solar energy bonus for Budget Energie contract has been added. (can easily be changed for other suppliers).
+   
 # Battery planning and control
 
 Plan and optimise battery charging/discharging for maximised profit using hourly or 15-minute electricity prices, with the option to include solar panel production forecast and expected power usage. Normally used to plan day-ahead but can also simulate the past (provided certain conditions are met, see below).
