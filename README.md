@@ -1,6 +1,6 @@
-# Update for 2027
+# Update for 2027 in NL
 
-1) It already had the option to run without netting (saldering in NL), just eave out the -n command line argument when starting the program.
+1) It already had the option to run without netting (saldering in NL), just leave out the -n command line argument when starting the program.
 2) The calculation of the solar energy bonus for Budget Energie contract has been added. (can easily be changed for other suppliers). Look at line 823 and 875.
    
 # Battery planning and control
