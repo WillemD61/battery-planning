@@ -9,8 +9,7 @@ minBatterySOCPctIDX=24          # the IDX of the Domoticz user variable holding 
 maxBatteryChargeSpeedIDX=15     # the IDX of the Domoticz user variable holding the maximum charge speed in W
 maxBatteryDischargeSpeedIDX=16  # the IDX of the Domoticz user variable holding the maximum discharge speed in W
 RTEIDX=20                       # the IDX of the Domoticz user variable holding the value for the round trip conversion efficiency % of the battery system
-MACaddressIDX=30                   # the IDX of the Domoticz user variable holding the MAC address of the Marstek battery (for use in mqtt)
-# !!! to be added : MAC address
+MACaddressIDX=30                # the IDX of the Domoticz user variable holding the MAC address of the Marstek battery (for use in mqtt)
 ## price elements
 energyTaxIDX=4                  # the IDX of the Domoticz user variable holding the energyTax per kWh, incl. VAT/BTW
 vatIDX=13                       # the IDX of the Domoticz user variable holding the VAT/BTW percentage
@@ -19,7 +18,7 @@ networkCostsIDX=25              # costs per kWh the network provider is charging
 cycleCostsIDX=29                # costs per kWh calculated from battery price, number of guaranteed cyles and max usable capacity (set to 0 to not have this included)
 
 # DEVICES #######################
-planningDisplayIDX=111          # the IDX number of a Domoticz text device to use for display of the planning
+planningDisplayIDX=432          # the IDX number of a Domoticz text device to use for display of the planning
 batterySOCIDX=372               # actual SOC pct
 homeUsageIDX=178                # IDX of device holding real home usage kWh history (import + own usage PV + battery discharge) for calculation of expected load
 
@@ -45,7 +44,7 @@ pvGroups.append(pvSpecGroup2)
 domoticzIP="192.168.178.218"    # IP address of the Domoticz server. Can be set to 127.0.0.1 if planning is run at domoticz system itself.
 domoticzPort="8080"             # Domoticz port
 
-# all communication with domoticz devices/database is with JSON calls 
+# all communication with domoticz devices/database is with JSON calls
 baseJSON="http://"+domoticzIP+":"+domoticzPort+"/json.htm?"   # the base string for any JSON call.
 ## end of Domoticz integration definition ########################################################################################
 
@@ -82,19 +81,18 @@ todayLongString=datetime.strftime(today,'%Y-%m-%d')
 ##### MQTT functions #####
 
 def extract_mqtt_data(data):
-    global initialCharge,commandAcknowlegde,modeAcknowledge,currentMode,periodDefinition
+    global initialCharge,commandAcknowledge,modeAcknowledge,currentMode,periodDefinition
     working_status=["sleep","standby","charging","discharging","backup","ota upgrade","bypass"]
     working_mode=["automatic","manual","trading","passive","UPS","AI"]
     offonmode=["off","on"]
     onoffmode=["on","off"]
-    initialCharge=None
-    commandAcknowlegde=None
+    commandAcknowledge=None
     modeAcknowledge=None
     currentMode=None
     periodDefinition=None
     if data!=None:
         for pair in data.split(","):
-            key, value = pair.split("=", 1)
+            if commandAcknowledge!=4: key, value = pair.split("=", 1)
             if debug:
                 if "|" in value:
                     print("key",key,"value",value.split("|"))
@@ -111,7 +109,13 @@ def extract_mqtt_data(data):
                 elif key=="mdp_w": print("##########","max discharge :",value," W")
                 elif key=="pv1": print("##########","pv1 power :",int(value.split("|")[0])/10," W")
                 elif key=="pv2": print("##########","pv2 power :",int(value.split("|")[0])/10," W")
-                elif key=="api": print("##########","api on/off :", offonmode[int(value)])
+                elif key=="api":
+                    print("##########","api on/off :", offonmode[int(value)])
+                    if int(value)==0:
+                        subject = "ALERT: Marstek Open API is closed"
+                        url = "http://127.0.0.1:8080/json.htm?type=command&param=sendnotification"
+                        url += "&subject=\'" + subject + "\'"
+                        sendemail = requests.get(url)
                 elif key=="bl": print("##########","bluetooth lock on/off :", onoffmode[int(value)])
                 elif key=="gp" : print("##########","power in(-)/out(+) from/to grid :",value)
                 elif key=="bp" : print("##########","battery power in/out :", value)
@@ -119,12 +123,12 @@ def extract_mqtt_data(data):
                 elif key=="pv" : print("##########","pv energy today : ",int(value.split("|")[0])/100," kWh")
                 elif key=="fu" : print("##########","surplus feed-in : ",offonmode[int(value.split("|")[0])])
             if key=="cel_p" : initialCharge=int(value)*10
-            if key=="cd" : commandAcknowlegde=int(value)
+            if key=="cd" : commandAcknowledge=int(value)
             if key=="md" : modeAcknowledge=int(value)
             if key=="wor_m" : currentMode=working_mode[int(value)]
             if key=="tim_0": periodDefinition=str(value)
         if debug:
-            print("key values received : initialCharge ",initialCharge," command acknowledge ",commandAcknowlegde," mode acknowledge",modeAcknowledge," current mode ",currentMode)
+            print("key values received : initialCharge ",initialCharge," command acknowledge ",commandAcknowledge," mode acknowledge",modeAcknowledge," current mode ",currentMode)
 
 
 # Callback when the client connects to the broker
@@ -151,12 +155,11 @@ def on_mqtt_log(client, userdata, level, buf):
 
 # intial setup
 def mqtt_setup():
-    global client,initialCharge,commandAcknowlegde,modeAcknowledge,currentMode,periodDefinition,BROKER,PORT,TOPIC_SUB,TOPIC_PUB,CLIENT_ID
+    global client,initialCharge,commandAcknowledge,modeAcknowledge,currentMode,periodDefinition,BROKER,PORT,TOPIC_SUB,TOPIC_PUB,CLIENT_ID
     TOPIC_SUB=MQTT_SUB+MACaddress+"/ctrl"
     TOPIC_PUB=MQTT_PUB+MACaddress+"/ctrl"
     CLIENT_ID = f"mqtt-client-{int(time.time())}"
-    initialCharge=None
-    commandAcknowlegde=None
+    commandAcknowledge=None
     modeAcknowledge=None
     currentMode=None
     periodDefinition=None
@@ -173,7 +176,6 @@ def mqtt_setup():
     # Assign callbacks
     client.on_connect = on_mqtt_connect
     client.on_message = on_mqtt_message
-    # client.on_log = on_mqtt_log  # Uncomment for debug logs
 
 def mqtt_publish(message):
         result = client.publish(TOPIC_PUB, message, qos=1)
@@ -184,8 +186,8 @@ def mqtt_publish(message):
             if debug: print(f"❌ Failed to send message to {TOPIC_PUB}")
 
 def mqtt_send_receive(message,expected_response):
-    global commandAcknowlegde
-    commandAcknowlegde=None
+    global commandAcknowledge
+    commandAcknowledge=None
     try:
         # Connect to broker
         client.connect(BROKER, PORT, keepalive=60)
@@ -199,11 +201,12 @@ def mqtt_send_receive(message,expected_response):
 
         # Keep running and repeat message until acknowledged
         print("Listening for incoming messages... Press Ctrl+C to exit.")
-        while expected_response!=commandAcknowlegde:
-            if debug: print(expected_response!=commandAcknowlegde,expected_response,commandAcknowlegde)
+        if debug: print("expected ",expected_response," received ",commandAcknowledge)
+        while expected_response!=commandAcknowledge:
             time.sleep(30)
             if debug: print("Listening for incoming messages... Press Ctrl+C to exit.")
             mqtt_publish(message)
+            if debug: print("expected ",expected_response," received ",commandAcknowledge)
             time.sleep(3)
 
     except KeyboardInterrupt:
@@ -219,8 +222,8 @@ def mqtt_send_receive(message,expected_response):
 
 ##### Start of input data collection functions
 
-def getUserInput():
-    # get user input, with limited (!!) input validation, only used in standalone mode
+def getUserInput(): # only used in standalone mode
+    # get user input, with limited (!!) input validation, some data hard coded, some date to be entered (see xxxxxxxxx)
     global initialCharge,ratedBatteryCapacity,maxChargeSpeed,maxDischargeSpeed,minBatterySOCPct,startdate,enddate,starthour,entsoeToken,onewayEff,energyTax,vatPCT,supplierCosts,networkCosts,cycleCosts,MACaddress
     startdate=input("Enter startdate as YYYYMMDD (default=today)   : ") or todayString
     enddate=input("Enter enddate as YYYYMMDD (default=startdate+1) : ") or datetime.strftime(datetime.strptime(startdate,'%Y%m%d')+timedelta(days=1),'%Y%m%d')
@@ -240,7 +243,7 @@ def getUserInput():
     vatPCT=1.21  # VAT/BTW 21%
     networkCosts=0 # network costs per kWh, future development
 
-def getPlanningInput():
+def getPlanningInput(): # used in integrated and domoticz mode
     # read initial planning data from Domoticz variables and devices (instead of user input)
     global initialCharge,ratedBatteryCapacity,maxChargeSpeed,maxDischargeSpeed,minBatterySOCPct,startdate,enddate,starthour,entsoeToken,onewayEff,energyTax,vatPCT,supplierCosts,networkCosts,cycleCosts,MACaddress
 
@@ -250,15 +253,13 @@ def getPlanningInput():
     enddate=datetime.strftime(datetime.strptime(startdate,'%Y%m%d')+timedelta(days=1),'%Y%m%d')
     starthour=int(datetime.strftime(datetime.now(),'%H'))  # current hour. This assumes the program is called from domoticz at the start of the hour.
 
-
     responseResult,varValue=getUserVariable(MACaddressIDX)
     if responseResult: MACaddress=varValue
-    print(MACaddress)
     getPlanningInputSuccess=getPlanningInputSuccess and responseResult
 
     if mqttQuery: # get from Marstek cloud
         mqtt_setup()
-        mqtt_send_receive("cd=01",1)
+        mqtt_send_receive("cd=01",1) # this will set initialCharge
     else: # or get from Domoticz device created by Marstek Venus plugin
         responseResult,varValue=getBatteryChargeLevel() # actual charge in Wh
         if responseResult: initialCharge=float(varValue)
@@ -521,7 +522,7 @@ def setBatteryAction(action,scheduleDateTime,power,schedule):
     power=int(float(power/(60-currentMinute))*60)
     if power>-100 and power<100 and power!=0:
         # in the app, 100 is a minimum setting for either charge or discharge
-        # so in thsi case increase power but reduce time
+        # so in this case increase power but reduce time
         timepercent=float(abs(power/100))
         if hourAvgPlanning:
             endMin=int(round(60*timepercent,0))
@@ -535,16 +536,16 @@ def setBatteryAction(action,scheduleDateTime,power,schedule):
             power=-100
     else:
         if hourAvgPlanning:
-            endHr=startHr+1
-            if endHr==24: endHr=0
-            endMin=startMin
+            endHr=startHr+1 # add extra hour due to Marstek timing bug
+            if endHr>=23: endHr=23
+            endMin=59
         else:
             if startMin==00 or startMin==15 or startMin==30:
                 endMin=startMin+15
                 endHr=startHr
             else:
-                endHr=startHr+1
-                endMin=0
+                endHr=startHr
+                endMin=59
     if power>maxDischargeSpeed: power=maxDischargeSpeed
     if power<-maxChargeSpeed: power=-maxChargeSpeed
     starttimeString=f"{startHr:02d}:{startMin:02d}"
@@ -576,6 +577,12 @@ def setBatteryAction(action,scheduleDateTime,power,schedule):
         mqtt_send_receive("cd=01",1) # confirm request has been processed
         if debug: print("result of set battery action via mqtt : current Charge ",initialCharge," current Mode ",currentMode," period definition ",periodDefinition)
         responseResult=True
+        if debug: print("Waiting 30 seconds for next mqtt command.")
+        time.sleep(30)
+        MQTTTIMECOMMAND="cd=4,yy="+str(datetime.now().year)+",mm="+str(datetime.now().month-1)+",rr="+str(datetime.now().day)+",hh="+str(datetime.now().hour)+",mn="+str(datetime.now().minute)
+        expected_response=4
+        mqtt_send_receive(MQTTTIMECOMMAND,expected_response)
+        time.sleep(5)
     else:
         try:
             clearTextDevice(periodIDX)
@@ -598,14 +605,19 @@ def setBatteryAction(action,scheduleDateTime,power,schedule):
             print("ERROR: unable to update device for setting battery action")
             responseResult=False
 
-    fullSchedule="<br>date_______time__pvD__pvI___use__nett_chrgD_chrg_dscg__soc__imp__exp_pr-buy_pr-sell__cost<br>"
+    fullSchedule="<br>date_______time__pvD__pvI___use__nett_chrgD_chrg_dscg__soc__imp___exp_pr-buy_pr-sell__cost<br>"
+    totalCosts=0
+    totalCostsNoBat=0
     for nr,record in enumerate(schedule):
-        fullSchedule=fullSchedule+"%16s %4d %4d %5d %5d %4d %4d %4d %4d %5d %5d %1.4f %1.4f %2.4f<br>" %(priceList[nr][3],priceList[nr][4],priceList[nr][5],priceList[nr][6],priceList[nr][6]-priceList[nr][5]-priceList[nr][4],priceList[nr][4],record["charge"],record["discharge"],record["soc"],record["import"],record["export"],priceList[nr][7],priceList[nr][8],record["costs"])
+        fullSchedule=fullSchedule+"%16s %4d %4d %5d %5d %4d %4d %4d %4d %5d %5d %1.4f %1.4f %2.4f %5d %5d %2.4f<br>" %(priceList[nr][3],priceList[nr][4],priceList[nr][5],priceList[nr][6],priceList[nr][6]-priceList[nr][5]-priceList[nr][4],priceList[nr][4],record["charge"],record["discharge"],record["soc"],record["import"],record["export"],priceList[nr][7],priceList[nr][8],record["costs"],record["importNoBat"],record["exportNoBat"],record["costsNoBat"])
+        totalCosts+=record["costs"]
+        totalCostsNoBat+=record["costsNoBat"]
+    fullSchedule=fullSchedule+"totalCosts %2.4f totalCosts NoBat %2.4f<br>" %(totalCosts,totalCostsNoBat)
     fullSchedule=fullSchedule.replace(' ','_')  # JSON processing removes all duplicate spaces, so use underscore to get table format
 
     # send email confirmation via Domoticz email setup to confirm action set
-    subject = "BATTERY: next action"+str(action)
-    messageBody = "Battery set to "+str(action)+" from "+starttimeString+" to "+endtimeString+" with power "+str(power)+" ( note: <0 is charge )"
+    subject = "BATTERY: action "+str(action)+" pwr "+str(power)
+    messageBody = "Battery set to "+str(action)+" from "+starttimeString+" to "+endtimeString+" with power "+str(power)+" ( note: <0 is charge )"+"<br>current charge "+str(initialCharge)
     messageBody=messageBody+fullSchedule
     url = "http://127.0.0.1:8080/json.htm?type=command&param=sendnotification"
     url += "&subject=\'" + subject + "\'"
@@ -615,7 +627,7 @@ def setBatteryAction(action,scheduleDateTime,power,schedule):
     return responseResult
 
 def getHrValueFromBIGDB(runDate,device):
-    # query the historic dbase with hourly values specifically created to re-run the past
+    # query the historic dbase with hourly values specifically created to re-run the past, not used in normal operation
     selectStart=datetime.strftime(runDate,'%Y-%m-%d 00:00:00')
     selectEnd=datetime.strftime(runDate+timedelta(days=2),'%Y-%m-%d 01:00:00')  # the extra hour is needed to get the start value of that hour
     db_file = r"/home/pi/dombigdb/domoticzbig.db"
@@ -806,9 +818,9 @@ def parsePricesIntoList(runDate,hourAverage=False,local_tz="Europe/Amsterdam"):
             if includeTax:
                 price_usage=price_kwh*vatPCT+energyTax+supplierCosts+networkCosts
                 if saldering:
-                    price_return=price_usage
+                    price_return=price_usage-supplierCosts
                 else:
-                    price_return=price_kwh*vatPCT
+                    price_return=price_kwh+budget_energie_bonus(price_kwh,start_time)
             else:
                 price_usage=price_kwh
                 price_return=price_usage
@@ -859,6 +871,26 @@ def parsePricesIntoList(runDate,hourAverage=False,local_tz="Europe/Amsterdam"):
                     hour_count = 0
 
     return priceList
+
+def budget_energie_bonus(price_kwh,timevalue):
+    if price_kwh<=0:
+        be_bonus=0
+    else:
+        if price_kwh>0.20:
+            be_bonus=0.06
+        else:
+            be_bonus=0.3*price_kwh
+    monthint=int(timevalue.strftime("%m"))
+    hourint=int(timevalue.strftime("%H"))
+    sun_hours=[[1,9,17],[2,8,18],[3,7,19],[4,7,21],[5,6,21],[6,5,22],[7,6,22],[8,6,21],[9,7,20],[10,8,19],[11,8,17],[12,9,17]]
+    if hourint>=sun_hours[monthint-1][1] and hourint<sun_hours[monthint-1][2]:
+        print("budget_energie_bonus : ",be_bonus," for price ",price_kwh," time ",timevalue.strftime("%Y-%m-%d %H:%M"))
+        return be_bonus
+    else:
+        print("budget_energie_bonus : ",0," for price ",price_kwh," time ",timevalue.strftime("%Y-%m-%d %H:%M"))
+        return 0
+
+
 
 def getPricesFromEnergyZero(runDate,hourAvgPlanning,local_tz="Europe/Amsterdam"):
     # get prices from energyzero if entsoe not available or not complete
@@ -1174,6 +1206,7 @@ def LPoptimization():
         # calculate actuals costs  with correct factor 1000
         costsEuro[t]=priceList[t][sellPriceIndex]/1000 * exportWh[t] - priceList[t][buyPriceIndex]/1000 * importWh[t]
 
+
         # constraint if import from grid is not allowed (but note optimisation might not be possible then)
         if zeroGridCharge:
             prob += importWh[t]==0
@@ -1186,6 +1219,11 @@ def LPoptimization():
     # OUTPUT, put the variables for each interval onto a list called "schedule"
     schedule = []
     for t in range(nrIntervals):
+        nettWhNoBat= exportWh[t].value() - importWh[t].value() + priceList[t][forecastDirectIndex] + chargeWh[t].value() - dischargeWh[t].value()
+        exportNoBat=max(0,nettWhNoBat)
+        importNoBat=-1*min(0,nettWhNoBat)
+        costsNoBat=priceList[t][sellPriceIndex]/1000 * exportNoBat - priceList[t][buyPriceIndex]/1000 * importNoBat
+
         schedule.append({
             "interval": t,
             "charge": int(chargeWh[t].value()),
@@ -1193,7 +1231,10 @@ def LPoptimization():
             "soc": int(sockWh[t].value()),
             "import": int(importWh[t].value()),
             "export": int(exportWh[t].value()),
-            "costs" : int(costsEuro[t].value()*10000)/10000
+            "costs" : int(costsEuro[t].value()*10000)/10000,
+            "exportNoBat" : int(exportNoBat),
+            "importNoBat" : int(importNoBat),
+            "costsNoBat" : int(costsNoBat*10000)/10000
             })
 
     return optimisationStatus,schedule
@@ -1208,13 +1249,15 @@ def outputOptimisationResult(optimisationStatus,schedule,outputFileName,writeMod
     if runDate==startDateObject:
         print("date        time   pvD   pvI   use  nett chrgD  chrg dschg   soc   imp   exp  pr-buy pr-sell    cost",file=fileHandle)
     totalCosts=0
+    totalCostsNoBat=0
 
     if runDate+timedelta(days=1)==endDateObject:
         # output everything on the list
         for nr,record in enumerate(schedule):
             totalCosts+=record["costs"]
+            totalCostsNoBat+=record["costsNoBat"]
             printIntervalToFile(nr,record,fileHandle)
-        print("Total costs ",totalCosts)
+        print("Total costs ",round(totalCosts,2)," Total costs NoBat ",round(totalCostsNoBat,2))
     else:
         if runDate==startDateObject:
             # output until 15:00 next day (excl)
@@ -1222,6 +1265,7 @@ def outputOptimisationResult(optimisationStatus,schedule,outputFileName,writeMod
             for nr,record in enumerate(schedule):
                 if priceList[nr][3][0:10]==runDateString or str(priceList[nr][3][11:13])<"15":
                     totalCosts+=record["costs"]
+                    totalCostsNoBat+=record["costsNoBat"]
                     printIntervalToFile(nr,record,fileHandle)
         else:
             # output from 15:00 runDate (incl) till 15:00 next day (excl)
@@ -1230,6 +1274,7 @@ def outputOptimisationResult(optimisationStatus,schedule,outputFileName,writeMod
             for nr,record in enumerate(schedule):
                 if ((priceList[nr][3][0:10]==runDateString and str(priceList[nr][3][11:13])>="15") or (priceList[nr][3][0:10]==nextDateString and str(priceList[nr][3][11:13])<"15")):
                     totalCosts+=record["costs"]
+                    totalCostsNoBat+=record["costsNoBat"]
                     printIntervalToFile(nr,record,fileHandle)
 
     fileHandle.close()
@@ -1245,17 +1290,19 @@ def outputToTextDevice(schedule,starthour,writeMode,optimisationStatus):
     if writeMode=='w':
         clearTextDevice(planningDisplayIDX)
     totalCosts=0
+    totalCostsNoBat=0
     for nrReversed,record in enumerate(reversed(schedule)):
             nr=len(priceList)-nrReversed-1
             outputString="%10s %5d %5d %5d %5d %5d %5d %5d %5d %6d %6d  %1.4f  %1.4f  %2.4f" %(priceList[nr][3],priceList[nr][4],priceList[nr][5],priceList[nr][6],priceList[nr][6]-priceList[nr][5]-priceList[nr][4],priceList[nr][4],record["charge"],record["discharge"],record["soc"],record["import"],record["export"],priceList[nr][7],priceList[nr][8],record["costs"])
             outputString=outputString.replace(' ','_')  # JSON processing removes all duplicate spaces, so use underscore to get table format
             setTextDevice(planningDisplayIDX,outputString)
             totalCosts+=record["costs"]
+            totalCostsNoBat+=record["costsNoBat"]
     timestamp=datetime.strftime(datetime.now(),'%Y%m%d %H:%M:%S')
     setTextDevice(planningDisplayIDX,"date________time___pvD___pvI___use___nett__chrgD__chrg__dscg___soc____imp____exp___pr-buy__pr-sell____cost")
     if optimisationStatus!="Optimal":
         setTextDevice(planningDisplayIDX,"ATTENTION: no optimal solution achieved, status is "+optimisationStatus)
-    setTextDevice(planningDisplayIDX,"total costs "+str(totalCosts))
+    setTextDevice(planningDisplayIDX,"total costs "+str(round(totalCosts,2))+"total costs nobat "+str(round(totalCostsNoBat,2)))
     setTextDevice(planningDisplayIDX,"****** planning created "+timestamp+" for period "+startdate+" "+str(starthour)+" hr to "+enddate+" 24:00 hr ******")
 
 def outputToBattery(schedule,starthour,result):
@@ -1281,7 +1328,7 @@ def outputToBattery(schedule,starthour,result):
             setBatteryAction("Passive",scheduleDateTime,0,schedule)
         else:
             if chargeIndirect>0: # manual charge
-                print("next hour",priceListCurrentHr[3]," action ","manual charge ",-1*chargeIndirect) # charge must be negative value
+                print("next hour",priceListCurrentHr[3]," action ","manual charge ",-1*chargeIndirect-1*pvDirect) # charge must be negative value
                 setBatteryAction("Manual",scheduleDateTime,-1*chargeIndirect,schedule)
             else:
                 if discharge>0: # manual discharge
@@ -1444,4 +1491,3 @@ def main():
 
 if __name__ == '__main__':
     main()
-
