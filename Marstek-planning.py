@@ -884,10 +884,10 @@ def budget_energie_bonus(price_kwh,timevalue):
     hourint=int(timevalue.strftime("%H"))
     sun_hours=[[1,9,17],[2,8,18],[3,7,19],[4,7,21],[5,6,21],[6,5,22],[7,6,22],[8,6,21],[9,7,20],[10,8,19],[11,8,17],[12,9,17]]
     if hourint>=sun_hours[monthint-1][1] and hourint<sun_hours[monthint-1][2]:
-        print("budget_energie_bonus : ",be_bonus," for price ",price_kwh," time ",timevalue.strftime("%Y-%m-%d %H:%M"))
+        if debug: print("budget_energie_bonus : ",be_bonus," for price ",price_kwh," time ",timevalue.strftime("%Y-%m-%d %H:%M"))
         return be_bonus
     else:
-        print("budget_energie_bonus : ",0," for price ",price_kwh," time ",timevalue.strftime("%Y-%m-%d %H:%M"))
+        if debug: print("budget_energie_bonus : ",0," for price ",price_kwh," time ",timevalue.strftime("%Y-%m-%d %H:%M"))
         return 0
 
 
